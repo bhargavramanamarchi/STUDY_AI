@@ -1,16 +1,29 @@
+// Recursively freeze objects and arrays so initial sample data cannot be mutated
+const deepFreeze = (value) => {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+
+  Object.keys(value).forEach((key) => {
+    deepFreeze(value[key]);
+  });
+
+  return Object.freeze(value);
+};
+
 // Sample student profile for StudyAI
-const student = {
+const student = deepFreeze({
   id: 1,
   name: "Alice",
   email: "alice@example.com",
   enrolledSubjects: ["JavaScript", "React", "Node.js"],
   createdAt: "2026-11-15",
-};
+});
 
 // Realistic study tasks with mixed statuses, priorities, and due dates
-const tasks = [
+const tasks = deepFreeze([
   {
-    id: 101,
+    id: "task-001",
     title: "Review closures and async/await patterns",
     subject: "JavaScript",
     status: "completed",
@@ -18,7 +31,7 @@ const tasks = [
     dueDate: "2026-11-25",
   },
   {
-    id: 102,
+    id: "task-002",
     title: "Build reusable modal component with hooks",
     subject: "React",
     status: "in-progress",
@@ -26,7 +39,7 @@ const tasks = [
     dueDate: "2026-12-01",
   },
   {
-    id: 103,
+    id: "task-003",
     title: "Set up Express router and middleware",
     subject: "Node.js",
     status: "pending",
@@ -34,7 +47,7 @@ const tasks = [
     dueDate: "2026-11-29",
   },
   {
-    id: 104,
+    id: "task-004",
     title: "Practice array reduce and map exercises",
     subject: "JavaScript",
     status: "completed",
@@ -42,14 +55,14 @@ const tasks = [
     dueDate: "2026-12-02",
   },
   {
-    id: 105,
+    id: "task-005",
     title: "Read React context and state management docs",
     subject: "React",
     status: "pending",
     priority: "medium",
     dueDate: "2026-12-10",
   },
-];
+]);
 
 // Filter tasks by a given status using strict equality
 const getTasksByStatus = (taskList, status) => {
@@ -86,9 +99,11 @@ module.exports = {
   getOverdueTasks,
 };
 
-// Run checks and print outputs when executed directly
-console.log(getStudentSummary(student, tasks));
-console.log("\nPending Tasks:", getTasksByStatus(tasks, "pending"));
-console.log("\nCompleted Tasks:", getTasksByStatus(tasks, "completed"));
-console.log("\nIn-Progress Tasks:", getTasksByStatus(tasks, "in-progress"));
-console.log("\nOverdue Tasks:", getOverdueTasks(tasks));
+// Run checks and print outputs only when executed directly
+if (require.main === module) {
+  console.log(getStudentSummary(student, tasks));
+  console.log("\nPending Tasks:", getTasksByStatus(tasks, "pending"));
+  console.log("\nCompleted Tasks:", getTasksByStatus(tasks, "completed"));
+  console.log("\nIn-Progress Tasks:", getTasksByStatus(tasks, "in-progress"));
+  console.log("\nOverdue Tasks:", getOverdueTasks(tasks));
+}

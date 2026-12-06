@@ -119,7 +119,7 @@ console.log(threeTaskStats);
 const formattedWithId = formatTaskForDisplay(tasks[0]);
 assert.strictEqual(
   formattedWithId,
-  "[101] Review closures and async/await patterns | Status: completed | Priority: high | Due: 2026-11-25"
+  "[task-001] Review closures and async/await patterns | Status: completed | Priority: high | Due: 2026-11-25"
 );
 
 const formattedWithoutId = formatTaskForDisplay({
@@ -146,7 +146,7 @@ logger.log("deleted", tasks[3]);
 const logHistory = logger.getHistory();
 assert.strictEqual(logHistory.length, 3);
 assert.strictEqual(logHistory[0].action, "added");
-assert.strictEqual(logHistory[0].taskId, 101);
+assert.strictEqual(logHistory[0].taskId, "task-001");
 assert.strictEqual(logHistory[0].title, tasks[0].title);
 assert.strictEqual(logHistory[0].details, "Created initial JavaScript task");
 assert.ok(!Number.isNaN(Date.parse(logHistory[0].timestamp)));
