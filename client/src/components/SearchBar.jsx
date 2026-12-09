@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
+import { useTasks } from "../context/TaskContext";
 
-export default function SearchBar({ onSearchChange }) {
-  const [query, setQuery] = useState("");
+export default function SearchBar() {
+  const { searchQuery, setSearchQuery } = useTasks();
+  const [query, setQuery] = useState(searchQuery);
 
   useEffect(() => {
     const timerId = setTimeout(() => {
-      onSearchChange(query);
+      setSearchQuery(query);
     }, 250);
 
     return () => clearTimeout(timerId);
-  }, [query, onSearchChange]);
+  }, [query, setSearchQuery]);
 
   return (
     <div className="search-bar">

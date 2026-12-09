@@ -1,3 +1,6 @@
+import { Link } from "react-router-dom";
+import { useTasks } from "../context/TaskContext";
+
 const STATUS_LABELS = {
   pending: "Pending",
   "in-progress": "In-Progress",
@@ -10,7 +13,8 @@ const PRIORITY_LABELS = {
   low: "Low",
 };
 
-export default function TaskCard({ task, onToggleStatus, onEdit, onDelete }) {
+export default function TaskCard({ task, onEdit }) {
+  const { toggleTaskStatus, deleteTask } = useTasks();
   const { id, title, subject, priority = "medium", status = "pending" } = task;
   const isCompleted = status === "completed";
 
@@ -20,9 +24,11 @@ export default function TaskCard({ task, onToggleStatus, onEdit, onDelete }) {
         <button
           type="button"
           className={`status-checkbox${isCompleted ? " checked" : ""}`}
-          onClick={() => onToggleStatus(id)}
+          onClick={() => toggleTaskStatus(id)}
           aria-label={
-            isCompleted ? `Mark "${title}" as pending` : `Mark "${title}" as completed`
+            isCompleted
+              ? `Mark "${title}" as pending`
+              : `Mark "${title}" as completed`
           }
           aria-pressed={isCompleted}
         >
@@ -31,7 +37,11 @@ export default function TaskCard({ task, onToggleStatus, onEdit, onDelete }) {
 
         <div className="task-card-body">
           <div className="task-card-top">
-            <h3 className="task-title">{title}</h3>
+            <h3 className="task-title">
+              <Link to={`/tasks/${id}`} className="task-title-link">
+                {title}
+              </Link>
+            </h3>
             <span className={`priority-badge priority-${priority}`}>
               <span className="priority-dot" aria-hidden="true" />
               {PRIORITY_LABELS[priority] || priority}
@@ -47,6 +57,9 @@ export default function TaskCard({ task, onToggleStatus, onEdit, onDelete }) {
             </div>
 
             <div className="task-actions">
+              <Link to={`/tasks/${id}`} className="action-btn action-link-btn">
+                Details
+              </Link>
               <button
                 type="button"
                 className="action-btn"
@@ -57,7 +70,7 @@ export default function TaskCard({ task, onToggleStatus, onEdit, onDelete }) {
               <button
                 type="button"
                 className="action-btn action-btn-danger"
-                onClick={() => onDelete(id)}
+                onClick={() => deleteTask(id)}
               >
                 Delete
               </button>

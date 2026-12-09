@@ -1,29 +1,76 @@
-export default function Header({ pendingCount = 0 }) {
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+
+export default function Header() {
+  const { user, isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login");
+  };
+
   return (
     <header className="app-header">
       <div className="header-inner">
-        <div className="brand">
+        <Link to="/" className="brand brand-link">
           <span className="brand-mark" aria-hidden="true">
             S
           </span>
           <div>
-            <h1 className="brand-title">StudyAI</h1>
-            <p className="brand-subtitle">
-              Student Productivity Workspace
-            </p>
+            <span className="brand-title">StudyAI</span>
+            <p className="brand-subtitle">Student Productivity Workspace</p>
           </div>
-        </div>
+        </Link>
 
         <nav className="header-nav" aria-label="Primary navigation">
-          <a href="#dashboard" className="nav-link active">
-            Tasks
-          </a>
-          <a href="#progress" className="nav-link">
-            Progress
-          </a>
-          <span className="header-pill" title="Tasks currently pending">
-            {pendingCount} pending
-          </span>
+          <NavLink
+            to="/"
+            end
+            className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
+          >
+            Home
+          </NavLink>
+          <NavLink
+            to="/dashboard"
+            className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
+          >
+            Dashboard
+          </NavLink>
+
+          {isAuthenticated ? (
+            <div className="header-auth-group">
+              <span className="user-badge" title={user?.email || "Signed in"}>
+                {user?.name || "Student"}
+              </span>
+              <button
+                type="button"
+                className="action-btn"
+                onClick={handleLogout}
+              >
+                Logout
+              </button>
+            </div>
+          ) : (
+            <div className="header-auth-group">
+              <NavLink
+                to="/login"
+                className={({ isActive }) =>
+                  `nav-link${isActive ? " active" : ""}`
+                }
+              >
+                Login
+              </NavLink>
+              <NavLink
+                to="/register"
+                className={({ isActive }) =>
+                  `nav-link nav-link-cta${isActive ? " active" : ""}`
+                }
+              >
+                Register
+              </NavLink>
+            </div>
+          )}
         </nav>
       </div>
     </header>
