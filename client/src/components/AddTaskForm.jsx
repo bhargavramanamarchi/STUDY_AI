@@ -1,81 +1,113 @@
 import { useState } from "react";
+import {
+  QUICK_SUBJECTS,
+  TITLE_MAX_LENGTH,
+  validateTaskFields,
+} from "../utils/taskValidation";
 
 export default function AddTaskForm({ onAddTask }) {
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("");
   const [priority, setPriority] = useState("medium");
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState({ title: "", subject: "" });
+
+  const handleTitleChange = (value) => {
+    setTitle(value);
+    if (errors.title) {
+      const next = validateTaskFields({ title: value, subject });
+      setErrors((prev) => ({ ...prev, title: next.errors.title }));
+    }
+  };
+
+  const handleSubjectChange = (value) => {
+    setSubject(value);
+    if (errors.subject) {
+      const next = validateTaskFields({ title, subject: value });
+      setErrors((prev) => ({ ...prev, subject: next.errors.subject }));
+    }
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    const trimmedTitle = title.trim();
-    const trimmedSubject = subject.trim();
-
-    if (!trimmedTitle || !trimmedSubject) {
-      setError("Please enter both a task title and a subject.");
+    const validation = validateTaskFields({ title, subject });
+    if (!validation.isValid) {
+      setErrors(validation.errors);
       return;
     }
 
-    const newTask = {
+    onAddTask({
       id: `task-${Date.now()}`,
-      title: trimmedTitle,
-      subject: trimmedSubject,
+      title: title.trim(),
+      subject: subject.trim(),
       priority,
       status: "pending",
-    };
+    });
 
-    onAddTask(newTask);
     setTitle("");
     setSubject("");
     setPriority("medium");
-    setError("");
+    setErrors({ title: "", subject: "" });
   };
 
   return (
-    <form className="add-task-form" onSubmit={handleSubmit}>
-      <h2 className="form-heading">Add New Study Task</h2>
+    <section className="panel-card" aria-labelledby="add-task-heading">
+      <h2 id="add-task-heading" className="panel-title">
+        Add New Task
+      </h2>
 
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
-
-      <div className="form-grid">
+      <form className="task-form" onSubmit={handleSubmit} noValidate>
         <div className="form-field">
-          <label htmlFor="task-title">Task Title</label>
+          <div className="field-label-row">
+            <label htmlFor="add-task-title">Title</label>
+            <span
+              className={`char-counter${
+                title.length > TITLE_MAX_LENGTH ? " over-limit" : ""
+              }`}
+            >
+              {title.length} / {TITLE_MAX_LENGTH}
+            </span>
+          </div>
           <input
-            id="task-title"
+            id="add-task-title"
             type="text"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g., Build React TaskList component"
+            onChange={(e) => handleTitleChange(e.target.value)}
+            placeholder="e.g., Implement debounced search hook"
+            aria-invalid={Boolean(errors.title)}
           />
+          {errors.title && <p className="field-error">{errors.title}</p>}
         </div>
 
         <div className="form-field">
-          <label htmlFor="task-subject">Subject</label>
+          <label htmlFor="add-task-subject">Subject</label>
           <input
-            id="task-subject"
+            id="add-task-subject"
             type="text"
-            list="subject-options"
             value={subject}
-            onChange={(e) => setSubject(e.target.value)}
+            onChange={(e) => handleSubjectChange(e.target.value)}
             placeholder="e.g., React, JavaScript, Node.js"
+            aria-invalid={Boolean(errors.subject)}
           />
-          <datalist id="subject-options">
-            <option value="JavaScript" />
-            <option value="React" />
-            <option value="Node.js" />
-            <option value="Databases" />
-          </datalist>
+          <div className="subject-chips">
+            {QUICK_SUBJECTS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={`subject-chip${subject === item ? " selected" : ""}`}
+                onClick={() => handleSubjectChange(item)}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+          {errors.subject && <p className="field-error">{errors.subject}</p>}
         </div>
 
         <div className="form-field">
-          <label htmlFor="task-priority">Priority</label>
+          <label htmlFor="add-task-priority">Priority</label>
           <select
-            id="task-priority"
+            id="add-task-priority"
             value={priority}
             onChange={(e) => setPriority(e.target.value)}
           >
@@ -85,12 +117,10 @@ export default function AddTaskForm({ onAddTask }) {
           </select>
         </div>
 
-        <div className="form-actions">
-          <button type="submit" className="submit-btn">
-            Add Task
-          </button>
-        </div>
-      </div>
-    </form>
+        <button type="submit" className="btn-primary btn-full">
+          Add Task
+        </button>
+      </form>
+    </section>
   );
 }

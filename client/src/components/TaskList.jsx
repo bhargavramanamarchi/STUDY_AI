@@ -1,26 +1,31 @@
 import TaskCard from "./TaskCard";
 
-export default function TaskList({ tasks }) {
+export default function TaskList({
+  tasks,
+  onToggleStatus,
+  onEdit,
+  onDelete,
+  emptyMessage = "No study tasks yet. Add your first task on the left to get started.",
+}) {
   if (tasks.length === 0) {
     return (
       <div className="empty-state">
-        <p>No study tasks yet. Add your first task above to get started!</p>
+        <p>{emptyMessage}</p>
       </div>
     );
   }
 
   return (
-    <section className="task-list-section" aria-label="Study tasks">
-      <div className="task-list-header">
-        <h2>Your Study Tasks</h2>
-        <span className="task-count">{tasks.length} tasks</span>
-      </div>
-
-      <div className="task-list">
-        {tasks.map((task) => (
-          <TaskCard key={task.id} task={task} />
-        ))}
-      </div>
-    </section>
+    <div className="task-list" id="tasks">
+      {tasks.map((task) => (
+        <TaskCard
+          key={task.id}
+          task={task}
+          onToggleStatus={onToggleStatus}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
+      ))}
+    </div>
   );
 }
