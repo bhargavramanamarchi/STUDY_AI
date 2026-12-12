@@ -10,6 +10,8 @@ export default function AddTaskForm({ onAddTask }) {
   const [subject, setSubject] = useState("");
   const [priority, setPriority] = useState("medium");
   const [errors, setErrors] = useState({ title: "", subject: "" });
+  const [submitError, setSubmitError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleTitleChange = (value) => {
     setTitle(value);
@@ -27,8 +29,9 @@ export default function AddTaskForm({ onAddTask }) {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError("");
 
     const validation = validateTaskFields({ title, subject });
     if (!validation.isValid) {
@@ -36,18 +39,25 @@ export default function AddTaskForm({ onAddTask }) {
       return;
     }
 
-    onAddTask({
-      id: `task-${Date.now()}`,
-      title: title.trim(),
-      subject: subject.trim(),
-      priority,
-      status: "pending",
-    });
+    setIsSubmitting(true);
+    try {
+      await onAddTask({
+        id: `task-${Date.now()}`,
+        title: title.trim(),
+        subject: subject.trim(),
+        priority,
+        status: "pending",
+      });
 
-    setTitle("");
-    setSubject("");
-    setPriority("medium");
-    setErrors({ title: "", subject: "" });
+      setTitle("");
+      setSubject("");
+      setPriority("medium");
+      setErrors({ title: "", subject: "" });
+    } catch (error) {
+      setSubmitError(error?.message || "Failed to add task.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -55,6 +65,12 @@ export default function AddTaskForm({ onAddTask }) {
       <h2 id="add-task-heading" className="panel-title">
         Add New Task
       </h2>
+
+      {submitError && (
+        <div className="alert-error" role="alert">
+          {submitError}
+        </div>
+      )}
 
       <form className="task-form" onSubmit={handleSubmit} noValidate>
         <div className="form-field">
@@ -75,6 +91,7 @@ export default function AddTaskForm({ onAddTask }) {
             onChange={(e) => handleTitleChange(e.target.value)}
             placeholder="e.g., Implement debounced search hook"
             aria-invalid={Boolean(errors.title)}
+            disabled={isSubmitting}
           />
           {errors.title && <p className="field-error">{errors.title}</p>}
         </div>
@@ -88,6 +105,7 @@ export default function AddTaskForm({ onAddTask }) {
             onChange={(e) => handleSubjectChange(e.target.value)}
             placeholder="e.g., React, JavaScript, Node.js"
             aria-invalid={Boolean(errors.subject)}
+            disabled={isSubmitting}
           />
           <div className="subject-chips">
             {QUICK_SUBJECTS.map((item) => (
@@ -96,6 +114,7 @@ export default function AddTaskForm({ onAddTask }) {
                 type="button"
                 className={`subject-chip${subject === item ? " selected" : ""}`}
                 onClick={() => handleSubjectChange(item)}
+                disabled={isSubmitting}
               >
                 {item}
               </button>
@@ -110,6 +129,7 @@ export default function AddTaskForm({ onAddTask }) {
             id="add-task-priority"
             value={priority}
             onChange={(e) => setPriority(e.target.value)}
+            disabled={isSubmitting}
           >
             <option value="high">High</option>
             <option value="medium">Medium</option>
@@ -117,8 +137,12 @@ export default function AddTaskForm({ onAddTask }) {
           </select>
         </div>
 
-        <button type="submit" className="btn-primary btn-full">
-          Add Task
+        <button
+          type="submit"
+          className="btn-primary btn-full"
+          disabled={isSubmitting}
+        >
+          {isSubmitting ? "Adding..." : "Add Task"}
         </button>
       </form>
     </section>

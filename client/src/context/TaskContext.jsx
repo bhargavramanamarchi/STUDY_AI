@@ -1,115 +1,158 @@
-import { createContext, useContext, useEffect, useState } from "react";
-import { useLocalStorage } from "../hooks/useLocalStorage";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { useFetch } from "../hooks/useFetch";
+import { taskService } from "../services/taskService";
 
 const TaskContext = createContext(null);
 
-const STORAGE_KEY = "studyai_tasks_v1";
-
-const STARTER_TASKS = [
-  {
-    id: "task-001",
-    title: "Review closures and async/await patterns",
-    subject: "JavaScript",
-    priority: "high",
-    status: "completed",
-  },
-  {
-    id: "task-002",
-    title: "Build reusable modal component with hooks",
-    subject: "React",
-    priority: "medium",
-    status: "in-progress",
-  },
-  {
-    id: "task-003",
-    title: "Set up Express router and middleware",
-    subject: "Node.js",
-    priority: "low",
-    status: "pending",
-  },
-];
-
 export function TaskProvider({ children }) {
-  const [tasks, setTasks] = useLocalStorage(STORAGE_KEY, STARTER_TASKS);
+  const {
+    data,
+    setData: setTasks,
+    loading,
+    error,
+    refetch,
+  } = useFetch(() => taskService.getAll(), []);
+
   const [filter, setFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const stats = tasks.reduce(
-    (acc, task) => {
-      acc.total += 1;
-      if (task.status === "pending") {
-        acc.pending += 1;
-      } else if (task.status === "in-progress") {
-        acc.inProgress += 1;
-      } else if (task.status === "completed") {
-        acc.completed += 1;
-      }
-      return acc;
-    },
-    { total: 0, pending: 0, inProgress: 0, completed: 0 }
+  const tasks = useMemo(() => (Array.isArray(data) ? data : []), [data]);
+
+  const stats = useMemo(
+    () =>
+      tasks.reduce(
+        (acc, task) => {
+          acc.total += 1;
+          if (task.status === "pending") {
+            acc.pending += 1;
+          } else if (task.status === "in-progress") {
+            acc.inProgress += 1;
+          } else if (task.status === "completed") {
+            acc.completed += 1;
+          }
+          return acc;
+        },
+        { total: 0, pending: 0, inProgress: 0, completed: 0 }
+      ),
+    [tasks]
   );
 
   useEffect(() => {
     document.title = `StudyAI — ${stats.pending} tasks pending`;
   }, [stats.pending]);
 
-  const addTask = (newTask) => {
-    setTasks((prev) => [newTask, ...prev]);
-  };
+  const handleAddTask = useCallback(
+    async (newTask) => {
+      const created = await taskService.create(newTask);
+      setTasks((prev) => [created, ...(Array.isArray(prev) ? prev : [])]);
+      return created;
+    },
+    [setTasks]
+  );
 
-  const updateTask = (updatedTask) => {
-    setTasks((prev) =>
-      prev.map((task) => (task.id === updatedTask.id ? updatedTask : task))
-    );
-  };
+  const handleUpdateTask = useCallback(
+    async (updatedTask) => {
+      const saved = await taskService.update(updatedTask.id, updatedTask);
+      setTasks((prev) =>
+        (Array.isArray(prev) ? prev : []).map((task) =>
+          task.id === saved.id ? saved : task
+        )
+      );
+      return saved;
+    },
+    [setTasks]
+  );
 
-  const deleteTask = (taskId) => {
-    setTasks((prev) => prev.filter((task) => task.id !== taskId));
-  };
+  const handleDeleteTask = useCallback(
+    async (taskId) => {
+      await taskService.delete(taskId);
+      setTasks((prev) =>
+        (Array.isArray(prev) ? prev : []).filter((task) => task.id !== taskId)
+      );
+    },
+    [setTasks]
+  );
 
-  const toggleTaskStatus = (taskId) => {
-    setTasks((prev) =>
-      prev.map((task) => {
-        if (task.id !== taskId) {
-          return task;
-        }
-        const nextStatus =
-          task.status === "completed" ? "pending" : "completed";
-        return { ...task, status: nextStatus };
-      })
-    );
-  };
+  const handleToggleStatus = useCallback(
+    async (taskId) => {
+      const target = tasks.find((task) => task.id === taskId);
+      if (!target) {
+        return null;
+      }
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredTasks = tasks.filter((task) => {
-    const matchesFilter = filter === "all" || task.status === filter;
-    if (!matchesFilter) {
-      return false;
-    }
+      const nextStatus = target.status === "completed" ? "pending" : "completed";
+      const saved = await taskService.update(taskId, { status: nextStatus });
 
-    if (!normalizedQuery) {
-      return true;
-    }
+      setTasks((prev) =>
+        (Array.isArray(prev) ? prev : []).map((task) =>
+          task.id === taskId ? saved : task
+        )
+      );
 
-    return (
-      task.title.toLowerCase().includes(normalizedQuery) ||
-      task.subject.toLowerCase().includes(normalizedQuery)
-    );
-  });
+      return saved;
+    },
+    [tasks, setTasks]
+  );
 
-  const value = {
-    tasks,
-    filteredTasks,
-    stats,
-    filter,
-    setFilter,
-    searchQuery,
-    setSearchQuery,
-    addTask,
-    updateTask,
-    deleteTask,
-    toggleTaskStatus,
-  };
+  const filteredTasks = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+
+    return tasks.filter((task) => {
+      const matchesFilter = filter === "all" || task.status === filter;
+      if (!matchesFilter) {
+        return false;
+      }
+
+      if (!normalizedQuery) {
+        return true;
+      }
+
+      return (
+        task.title.toLowerCase().includes(normalizedQuery) ||
+        task.subject.toLowerCase().includes(normalizedQuery)
+      );
+    });
+  }, [tasks, filter, searchQuery]);
+
+  const value = useMemo(
+    () => ({
+      tasks,
+      filteredTasks,
+      stats,
+      loading,
+      error,
+      refetch,
+      filter,
+      setFilter,
+      searchQuery,
+      setSearchQuery,
+      addTask: handleAddTask,
+      updateTask: handleUpdateTask,
+      deleteTask: handleDeleteTask,
+      toggleTaskStatus: handleToggleStatus,
+    }),
+    [
+      tasks,
+      filteredTasks,
+      stats,
+      loading,
+      error,
+      refetch,
+      filter,
+      searchQuery,
+      handleAddTask,
+      handleUpdateTask,
+      handleDeleteTask,
+      handleToggleStatus,
+    ]
+  );
 
   return <TaskContext.Provider value={value}>{children}</TaskContext.Provider>;
 }

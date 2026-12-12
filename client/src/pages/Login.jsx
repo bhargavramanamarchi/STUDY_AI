@@ -12,6 +12,7 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState({ email: "", password: "" });
   const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const validate = (nextEmail, nextPassword) => {
     const nextErrors = { email: "", password: "" };
@@ -37,7 +38,7 @@ export default function Login() {
     setFormError("");
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError("");
 
@@ -47,7 +48,10 @@ export default function Login() {
       return;
     }
 
-    const result = login(email, password);
+    setIsSubmitting(true);
+    const result = await login(email, password);
+    setIsSubmitting(false);
+
     if (!result.success) {
       setFormError(result.error || "Unable to sign in.");
       return;
@@ -94,6 +98,7 @@ export default function Login() {
               placeholder="alice@example.com"
               aria-invalid={Boolean(errors.email)}
               autoComplete="email"
+              disabled={isSubmitting}
             />
             {errors.email && <p className="field-error">{errors.email}</p>}
           </div>
@@ -117,20 +122,26 @@ export default function Login() {
               placeholder="Enter your password"
               aria-invalid={Boolean(errors.password)}
               autoComplete="current-password"
+              disabled={isSubmitting}
             />
             {errors.password && (
               <p className="field-error">{errors.password}</p>
             )}
           </div>
 
-          <button type="submit" className="btn-primary btn-full">
-            Sign In
+          <button
+            type="submit"
+            className="btn-primary btn-full"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? "Signing In..." : "Sign In"}
           </button>
 
           <button
             type="button"
             className="btn-secondary btn-full"
             onClick={handleQuickFill}
+            disabled={isSubmitting}
           >
             Fill Demo Account
           </button>

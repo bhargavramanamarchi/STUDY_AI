@@ -27,7 +27,7 @@ export default function App() {
           }
         />
         <Route
-          path="/tasks/:taskId"
+          path="/tasks/:id"
           element={
             <ProtectedRoute>
               <TaskDetail />

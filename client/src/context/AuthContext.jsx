@@ -1,95 +1,70 @@
-import { createContext, useContext, useState } from "react";
-import { useLocalStorage } from "../hooks/useLocalStorage";
+import { createContext, useCallback, useContext, useState } from "react";
+import { authService } from "../services/authService";
 
 const AuthContext = createContext(null);
 
-const USER_STORAGE_KEY = "studyai_user_v1";
-const TOKEN_STORAGE_KEY = "token";
+function readInitialUser() {
+  if (typeof localStorage === "undefined") {
+    return null;
+  }
 
-function createDemoToken(email) {
-  const payload = btoa(`${email}:${Date.now()}`);
-  return `studyai.demo.${payload}`;
+  try {
+    const saved = localStorage.getItem("studyai_user_v1");
+    return saved ? JSON.parse(saved) : null;
+  } catch {
+    return null;
+  }
 }
 
-function deriveNameFromEmail(email) {
-  const localPart = email.split("@")[0] || "Student";
-  return localPart
-    .replace(/[._-]+/g, " ")
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+function readInitialToken() {
+  if (typeof localStorage === "undefined") {
+    return null;
+  }
+
+  try {
+    return localStorage.getItem("token");
+  } catch {
+    return null;
+  }
 }
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useLocalStorage(USER_STORAGE_KEY, null);
-  const [token, setToken] = useState(() => {
+  const [user, setUser] = useState(readInitialUser);
+  const [token, setToken] = useState(readInitialToken);
+
+  const login = useCallback(async (email, password) => {
     try {
-      return window.localStorage.getItem(TOKEN_STORAGE_KEY);
-    } catch {
-      return null;
-    }
-  });
-
-  const saveSession = (sessionUser, sessionToken) => {
-    setUser(sessionUser);
-    setToken(sessionToken);
-    try {
-      window.localStorage.setItem(TOKEN_STORAGE_KEY, sessionToken);
-    } catch {
-      // Ignore storage errors cleanly
-    }
-  };
-
-  const login = (email, password) => {
-    const trimmedEmail = typeof email === "string" ? email.trim() : "";
-    const trimmedPassword = typeof password === "string" ? password.trim() : "";
-
-    if (!trimmedEmail || !trimmedPassword) {
+      const session = await authService.login(email, password);
+      setUser(session.user);
+      setToken(session.token);
+      return { success: true, user: session.user };
+    } catch (error) {
       return {
         success: false,
-        error: "Email and password are required.",
+        error: error?.message || "Unable to sign in.",
       };
     }
+  }, []);
 
-    const sessionUser = {
-      id: `user-${trimmedEmail.toLowerCase()}`,
-      name: deriveNameFromEmail(trimmedEmail),
-      email: trimmedEmail,
-    };
-
-    saveSession(sessionUser, createDemoToken(trimmedEmail));
-    return { success: true, user: sessionUser };
-  };
-
-  const register = (name, email, password) => {
-    const trimmedName = typeof name === "string" ? name.trim() : "";
-    const trimmedEmail = typeof email === "string" ? email.trim() : "";
-    const trimmedPassword = typeof password === "string" ? password.trim() : "";
-
-    if (!trimmedName || !trimmedEmail || !trimmedPassword) {
+  const register = useCallback(async (name, email, password) => {
+    try {
+      const session = await authService.register(name, email, password);
+      setUser(session.user);
+      setToken(session.token);
+      return { success: true, user: session.user };
+    } catch (error) {
       return {
         success: false,
-        error: "Name, email, and password are required.",
+        error: error?.message || "Unable to create account.",
       };
     }
+  }, []);
 
-    const sessionUser = {
-      id: `user-${Date.now()}`,
-      name: trimmedName,
-      email: trimmedEmail,
-    };
-
-    saveSession(sessionUser, createDemoToken(trimmedEmail));
-    return { success: true, user: sessionUser };
-  };
-
-  const logout = () => {
+  const logout = useCallback(() => {
+    authService.logout();
     setUser(null);
     setToken(null);
-    try {
-      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors cleanly
-    }
-  };
+  }, []);
 
   const value = {
     user,

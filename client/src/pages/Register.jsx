@@ -17,6 +17,7 @@ export default function Register() {
     confirmPassword: "",
   });
   const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const validate = (fields) => {
     const nextErrors = {
@@ -52,7 +53,7 @@ export default function Register() {
     return nextErrors;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError("");
 
@@ -68,7 +69,10 @@ export default function Register() {
       return;
     }
 
-    const result = register(name, email, password);
+    setIsSubmitting(true);
+    const result = await register(name, email, password);
+    setIsSubmitting(false);
+
     if (!result.success) {
       setFormError(result.error || "Unable to create account.");
       return;
@@ -118,6 +122,7 @@ export default function Register() {
               placeholder="Alice"
               aria-invalid={Boolean(errors.name)}
               autoComplete="name"
+              disabled={isSubmitting}
             />
             {errors.name && <p className="field-error">{errors.name}</p>}
           </div>
@@ -141,6 +146,7 @@ export default function Register() {
               placeholder="alice@example.com"
               aria-invalid={Boolean(errors.email)}
               autoComplete="email"
+              disabled={isSubmitting}
             />
             {errors.email && <p className="field-error">{errors.email}</p>}
           </div>
@@ -164,6 +170,7 @@ export default function Register() {
               placeholder="At least 6 characters"
               aria-invalid={Boolean(errors.password)}
               autoComplete="new-password"
+              disabled={isSubmitting}
             />
             {errors.password && (
               <p className="field-error">{errors.password}</p>
@@ -189,14 +196,19 @@ export default function Register() {
               placeholder="Re-enter your password"
               aria-invalid={Boolean(errors.confirmPassword)}
               autoComplete="new-password"
+              disabled={isSubmitting}
             />
             {errors.confirmPassword && (
               <p className="field-error">{errors.confirmPassword}</p>
             )}
           </div>
 
-          <button type="submit" className="btn-primary btn-full">
-            Create Account
+          <button
+            type="submit"
+            className="btn-primary btn-full"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? "Creating Account..." : "Create Account"}
           </button>
         </form>
 

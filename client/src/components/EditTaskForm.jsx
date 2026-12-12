@@ -11,6 +11,8 @@ export default function EditTaskForm({ task, onSave, onCancel }) {
   const [priority, setPriority] = useState(task.priority || "medium");
   const [status, setStatus] = useState(task.status || "pending");
   const [errors, setErrors] = useState({ title: "", subject: "" });
+  const [submitError, setSubmitError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   const handleTitleChange = (value) => {
     setTitle(value);
@@ -28,26 +30,39 @@ export default function EditTaskForm({ task, onSave, onCancel }) {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const validation = validateTaskFields({ title, subject });
+    setSubmitError("");
 
+    const validation = validateTaskFields({ title, subject });
     if (!validation.isValid) {
       setErrors(validation.errors);
       return;
     }
 
-    onSave({
-      ...task,
-      title: title.trim(),
-      subject: subject.trim(),
-      priority,
-      status,
-    });
+    setIsSaving(true);
+    try {
+      await onSave({
+        ...task,
+        title: title.trim(),
+        subject: subject.trim(),
+        priority,
+        status,
+      });
+    } catch (error) {
+      setSubmitError(error?.message || "Failed to update task.");
+      setIsSaving(false);
+    }
   };
 
   return (
     <form className="task-form" onSubmit={handleSubmit} noValidate>
+      {submitError && (
+        <div className="alert-error" role="alert">
+          {submitError}
+        </div>
+      )}
+
       <div className="form-field">
         <div className="field-label-row">
           <label htmlFor="edit-task-title">Title</label>
@@ -65,6 +80,7 @@ export default function EditTaskForm({ task, onSave, onCancel }) {
           value={title}
           onChange={(e) => handleTitleChange(e.target.value)}
           aria-invalid={Boolean(errors.title)}
+          disabled={isSaving}
           autoFocus
         />
         {errors.title && <p className="field-error">{errors.title}</p>}
@@ -78,6 +94,7 @@ export default function EditTaskForm({ task, onSave, onCancel }) {
           value={subject}
           onChange={(e) => handleSubjectChange(e.target.value)}
           aria-invalid={Boolean(errors.subject)}
+          disabled={isSaving}
         />
         <div className="subject-chips">
           {QUICK_SUBJECTS.map((item) => (
@@ -86,6 +103,7 @@ export default function EditTaskForm({ task, onSave, onCancel }) {
               type="button"
               className={`subject-chip${subject === item ? " selected" : ""}`}
               onClick={() => handleSubjectChange(item)}
+              disabled={isSaving}
             >
               {item}
             </button>
@@ -101,6 +119,7 @@ export default function EditTaskForm({ task, onSave, onCancel }) {
             id="edit-task-priority"
             value={priority}
             onChange={(e) => setPriority(e.target.value)}
+            disabled={isSaving}
           >
             <option value="high">High</option>
             <option value="medium">Medium</option>
@@ -114,6 +133,7 @@ export default function EditTaskForm({ task, onSave, onCancel }) {
             id="edit-task-status"
             value={status}
             onChange={(e) => setStatus(e.target.value)}
+            disabled={isSaving}
           >
             <option value="pending">Pending</option>
             <option value="in-progress">In-Progress</option>
@@ -123,11 +143,16 @@ export default function EditTaskForm({ task, onSave, onCancel }) {
       </div>
 
       <div className="modal-actions">
-        <button type="button" className="btn-secondary" onClick={onCancel}>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={onCancel}
+          disabled={isSaving}
+        >
           Cancel
         </button>
-        <button type="submit" className="btn-primary">
-          Save Changes
+        <button type="submit" className="btn-primary" disabled={isSaving}>
+          {isSaving ? "Saving..." : "Save Changes"}
         </button>
       </div>
     </form>

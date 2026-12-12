@@ -1,5 +1,5 @@
+import { memo } from "react";
 import { Link } from "react-router-dom";
-import { useTasks } from "../context/TaskContext";
 
 const STATUS_LABELS = {
   pending: "Pending",
@@ -13,8 +13,7 @@ const PRIORITY_LABELS = {
   low: "Low",
 };
 
-export default function TaskCard({ task, onEdit }) {
-  const { toggleTaskStatus, deleteTask } = useTasks();
+function TaskCard({ task, onEdit, onToggleStatus, onDelete }) {
   const { id, title, subject, priority = "medium", status = "pending" } = task;
   const isCompleted = status === "completed";
 
@@ -24,7 +23,7 @@ export default function TaskCard({ task, onEdit }) {
         <button
           type="button"
           className={`status-checkbox${isCompleted ? " checked" : ""}`}
-          onClick={() => toggleTaskStatus(id)}
+          onClick={() => onToggleStatus(id)}
           aria-label={
             isCompleted
               ? `Mark "${title}" as pending`
@@ -70,7 +69,7 @@ export default function TaskCard({ task, onEdit }) {
               <button
                 type="button"
                 className="action-btn action-btn-danger"
-                onClick={() => deleteTask(id)}
+                onClick={() => onDelete(id)}
               >
                 Delete
               </button>
@@ -81,3 +80,5 @@ export default function TaskCard({ task, onEdit }) {
     </article>
   );
 }
+
+export default memo(TaskCard);
