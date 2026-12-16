@@ -4,6 +4,7 @@ const { AppError } = require("../middleware/errorHandler");
 const tasks = [
   {
     id: 1,
+    userId: 1,
     title: "Review closures and async/await patterns",
     subject: "JavaScript",
     priority: "high",
@@ -14,6 +15,7 @@ const tasks = [
   },
   {
     id: 2,
+    userId: 1,
     title: "Build reusable modal component with hooks",
     subject: "React",
     priority: "medium",
@@ -24,6 +26,7 @@ const tasks = [
   },
   {
     id: 3,
+    userId: 1,
     title: "Set up Express router and middleware",
     subject: "Node.js",
     priority: "low",
@@ -36,17 +39,19 @@ const tasks = [
 
 let nextId = 4;
 
-const findTaskIndex = (rawId) => {
+const findUserTaskIndex = (rawId, userId) => {
   const numericId = Number.parseInt(rawId, 10);
   if (Number.isNaN(numericId)) {
     return -1;
   }
-  return tasks.findIndex((task) => task.id === numericId);
+  return tasks.findIndex(
+    (task) => task.id === numericId && task.userId === userId
+  );
 };
 
 exports.getAllTasks = (req, res) => {
   const { status, priority, sort } = req.query;
-  let result = [...tasks];
+  let result = tasks.filter((task) => task.userId === req.user.id);
 
   if (status) {
     result = result.filter((task) => task.status === status);
@@ -71,7 +76,7 @@ exports.getAllTasks = (req, res) => {
 };
 
 exports.getTaskById = (req, res, next) => {
-  const taskIndex = findTaskIndex(req.params.id);
+  const taskIndex = findUserTaskIndex(req.params.id, req.user.id);
   if (taskIndex === -1) {
     return next(new AppError("Task not found", 404));
   }
@@ -88,8 +93,10 @@ exports.createTask = (req, res) => {
 
   const newTask = {
     id: nextId++,
+    userId: req.user.id,
     title: title.trim(),
-    subject: typeof subject === "string" && subject.trim() ? subject.trim() : "General",
+    subject:
+      typeof subject === "string" && subject.trim() ? subject.trim() : "General",
     priority: priority || "medium",
     status: status || "pending",
     description: typeof description === "string" ? description.trim() : "",
@@ -106,7 +113,7 @@ exports.createTask = (req, res) => {
 };
 
 exports.replaceTask = (req, res, next) => {
-  const taskIndex = findTaskIndex(req.params.id);
+  const taskIndex = findUserTaskIndex(req.params.id, req.user.id);
   if (taskIndex === -1) {
     return next(new AppError("Task not found", 404));
   }
@@ -116,8 +123,10 @@ exports.replaceTask = (req, res, next) => {
 
   const updatedTask = {
     id: existingTask.id,
+    userId: existingTask.userId,
     title: title.trim(),
-    subject: typeof subject === "string" && subject.trim() ? subject.trim() : "General",
+    subject:
+      typeof subject === "string" && subject.trim() ? subject.trim() : "General",
     priority: priority || "medium",
     status: status || "pending",
     description: typeof description === "string" ? description.trim() : "",
@@ -134,7 +143,7 @@ exports.replaceTask = (req, res, next) => {
 };
 
 exports.updateTask = (req, res, next) => {
-  const taskIndex = findTaskIndex(req.params.id);
+  const taskIndex = findUserTaskIndex(req.params.id, req.user.id);
   if (taskIndex === -1) {
     return next(new AppError("Task not found", 404));
   }
@@ -164,7 +173,7 @@ exports.updateTask = (req, res, next) => {
 };
 
 exports.deleteTask = (req, res, next) => {
-  const taskIndex = findTaskIndex(req.params.id);
+  const taskIndex = findUserTaskIndex(req.params.id, req.user.id);
   if (taskIndex === -1) {
     return next(new AppError("Task not found", 404));
   }
