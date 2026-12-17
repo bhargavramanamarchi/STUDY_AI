@@ -1,15 +1,11 @@
-const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-
-// Temporary in-memory user store (replaced by MongoDB on Day 13)
-const users = [];
-let nextUserId = 1;
+const User = require("../models/User");
 
 const generateToken = (userId) =>
   jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: "7d" });
 
 const sanitizeUser = (user) => ({
-  id: user.id,
+  id: user._id,
   name: user.name,
   email: user.email,
 });
@@ -41,7 +37,7 @@ exports.register = async (req, res, next) => {
       });
     }
 
-    const existingUser = users.find((user) => user.email === normalizedEmail);
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return res.status(409).json({
         success: false,
@@ -49,25 +45,18 @@ exports.register = async (req, res, next) => {
       });
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
-
-    const newUser = {
-      id: nextUserId++,
+    const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
-      password: hashedPassword,
-      createdAt: new Date().toISOString(),
-    };
+      password,
+    });
 
-    users.push(newUser);
-
-    const token = generateToken(newUser.id);
+    const token = generateToken(user._id);
 
     res.status(201).json({
       success: true,
       data: {
-        user: sanitizeUser(newUser),
+        user: sanitizeUser(user),
         token,
       },
     });
@@ -93,16 +82,18 @@ exports.login = async (req, res, next) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const user = users.find((item) => item.email === normalizedEmail);
+    const user = await User.findOne({ email: normalizedEmail }).select(
+      "+password"
+    );
 
-    if (!user || !(await bcrypt.compare(password, user.password))) {
+    if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({
         success: false,
         message: "Invalid credentials",
       });
     }
 
-    const token = generateToken(user.id);
+    const token = generateToken(user._id);
 
     res.status(200).json({
       success: true,
@@ -116,18 +107,22 @@ exports.login = async (req, res, next) => {
   }
 };
 
-exports.getMe = (req, res) => {
-  const user = users.find((item) => item.id === req.user.id);
+exports.getMe = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.id);
 
-  if (!user) {
-    return res.status(404).json({
-      success: false,
-      message: "User not found",
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: sanitizeUser(user),
     });
+  } catch (error) {
+    next(error);
   }
-
-  res.status(200).json({
-    success: true,
-    data: sanitizeUser(user),
-  });
 };

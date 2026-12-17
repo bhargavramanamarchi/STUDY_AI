@@ -1,183 +1,199 @@
+const mongoose = require("mongoose");
+const Task = require("../models/Task");
 const { AppError } = require("../middleware/errorHandler");
 
-// Temporary in-memory task store (replaced by MongoDB on Day 13)
-const tasks = [
-  {
-    id: 1,
-    userId: 1,
-    title: "Review closures and async/await patterns",
-    subject: "JavaScript",
-    priority: "high",
-    status: "completed",
-    description: "Work through closure scope and Promise chaining exercises.",
-    createdAt: "2026-12-10T09:00:00.000Z",
-    updatedAt: "2026-12-10T11:00:00.000Z",
-  },
-  {
-    id: 2,
-    userId: 1,
-    title: "Build reusable modal component with hooks",
-    subject: "React",
-    priority: "medium",
-    status: "in-progress",
-    description: "Support Escape key close and accessible dialog attributes.",
-    createdAt: "2026-12-12T10:30:00.000Z",
-    updatedAt: "2026-12-12T10:30:00.000Z",
-  },
-  {
-    id: 3,
-    userId: 1,
-    title: "Set up Express router and middleware",
-    subject: "Node.js",
-    priority: "low",
-    status: "pending",
-    description: "Add request logging, validation, and centralized error handling.",
-    createdAt: "2026-12-14T14:00:00.000Z",
-    updatedAt: "2026-12-14T14:00:00.000Z",
-  },
-];
-
-let nextId = 4;
-
-const findUserTaskIndex = (rawId, userId) => {
-  const numericId = Number.parseInt(rawId, 10);
-  if (Number.isNaN(numericId)) {
-    return -1;
-  }
-  return tasks.findIndex(
-    (task) => task.id === numericId && task.userId === userId
-  );
+const SORT_MAP = {
+  newest: { createdAt: -1 },
+  desc: { createdAt: -1 },
+  oldest: { createdAt: 1 },
+  asc: { createdAt: 1 },
+  priority: { priority: 1 },
 };
 
-exports.getAllTasks = (req, res) => {
-  const { status, priority, sort } = req.query;
-  let result = tasks.filter((task) => task.userId === req.user.id);
-
-  if (status) {
-    result = result.filter((task) => task.status === status);
+const assertValidObjectId = (id) => {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new AppError("Invalid task ID", 400);
   }
-
-  if (priority) {
-    const normalizedPriority = String(priority).toLowerCase();
-    result = result.filter((task) => task.priority === normalizedPriority);
-  }
-
-  if (sort === "newest" || sort === "desc" || sort === "date") {
-    result.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  } else if (sort === "oldest" || sort === "asc") {
-    result.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-  }
-
-  res.status(200).json({
-    success: true,
-    count: result.length,
-    data: result,
-  });
 };
 
-exports.getTaskById = (req, res, next) => {
-  const taskIndex = findUserTaskIndex(req.params.id, req.user.id);
-  if (taskIndex === -1) {
-    return next(new AppError("Task not found", 404));
-  }
+exports.getAllTasks = async (req, res, next) => {
+  try {
+    const { status, priority, sort } = req.query;
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.max(1, Number.parseInt(req.query.limit, 10) || 10);
+    const skip = (page - 1) * limit;
 
-  res.status(200).json({
-    success: true,
-    data: tasks[taskIndex],
-  });
-};
-
-exports.createTask = (req, res) => {
-  const { title, subject, priority, status, description } = req.body;
-  const now = new Date().toISOString();
-
-  const newTask = {
-    id: nextId++,
-    userId: req.user.id,
-    title: title.trim(),
-    subject:
-      typeof subject === "string" && subject.trim() ? subject.trim() : "General",
-    priority: priority || "medium",
-    status: status || "pending",
-    description: typeof description === "string" ? description.trim() : "",
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  tasks.push(newTask);
-
-  res.status(201).json({
-    success: true,
-    data: newTask,
-  });
-};
-
-exports.replaceTask = (req, res, next) => {
-  const taskIndex = findUserTaskIndex(req.params.id, req.user.id);
-  if (taskIndex === -1) {
-    return next(new AppError("Task not found", 404));
-  }
-
-  const existingTask = tasks[taskIndex];
-  const { title, subject, priority, status, description } = req.body;
-
-  const updatedTask = {
-    id: existingTask.id,
-    userId: existingTask.userId,
-    title: title.trim(),
-    subject:
-      typeof subject === "string" && subject.trim() ? subject.trim() : "General",
-    priority: priority || "medium",
-    status: status || "pending",
-    description: typeof description === "string" ? description.trim() : "",
-    createdAt: existingTask.createdAt,
-    updatedAt: new Date().toISOString(),
-  };
-
-  tasks[taskIndex] = updatedTask;
-
-  res.status(200).json({
-    success: true,
-    data: updatedTask,
-  });
-};
-
-exports.updateTask = (req, res, next) => {
-  const taskIndex = findUserTaskIndex(req.params.id, req.user.id);
-  if (taskIndex === -1) {
-    return next(new AppError("Task not found", 404));
-  }
-
-  const allowedFields = ["title", "subject", "priority", "status", "description"];
-  const updates = {};
-
-  for (const field of allowedFields) {
-    if (req.body[field] !== undefined) {
-      updates[field] =
-        typeof req.body[field] === "string"
-          ? req.body[field].trim()
-          : req.body[field];
+    const filter = { user: req.user.id };
+    if (status) {
+      filter.status = status;
     }
+    if (priority) {
+      filter.priority = String(priority).toLowerCase();
+    }
+
+    const sortOption = SORT_MAP[sort] || { createdAt: -1 };
+
+    const [data, total] = await Promise.all([
+      Task.find(filter).sort(sortOption).skip(skip).limit(limit),
+      Task.countDocuments(filter),
+    ]);
+
+    const pages = total === 0 ? 0 : Math.ceil(total / limit);
+
+    res.status(200).json({
+      success: true,
+      count: data.length,
+      total,
+      pages,
+      data,
+    });
+  } catch (error) {
+    next(error);
   }
-
-  tasks[taskIndex] = {
-    ...tasks[taskIndex],
-    ...updates,
-    updatedAt: new Date().toISOString(),
-  };
-
-  res.status(200).json({
-    success: true,
-    data: tasks[taskIndex],
-  });
 };
 
-exports.deleteTask = (req, res, next) => {
-  const taskIndex = findUserTaskIndex(req.params.id, req.user.id);
-  if (taskIndex === -1) {
-    return next(new AppError("Task not found", 404));
-  }
+exports.getTaskById = async (req, res, next) => {
+  try {
+    assertValidObjectId(req.params.id);
 
-  tasks.splice(taskIndex, 1);
-  res.status(204).send();
+    const task = await Task.findOne({
+      _id: req.params.id,
+      user: req.user.id,
+    });
+
+    if (!task) {
+      return next(new AppError("Task not found", 404));
+    }
+
+    res.status(200).json({
+      success: true,
+      data: task,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.createTask = async (req, res, next) => {
+  try {
+    const { title, description, subject, status, priority, dueDate } = req.body;
+
+    const task = await Task.create({
+      title: typeof title === "string" ? title.trim() : title,
+      description: typeof description === "string" ? description.trim() : "",
+      subject:
+        typeof subject === "string" && subject.trim()
+          ? subject.trim()
+          : "General",
+      status: status || "pending",
+      priority: priority || "medium",
+      ...(dueDate !== undefined && { dueDate }),
+      user: req.user.id,
+    });
+
+    res.status(201).json({
+      success: true,
+      data: task,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.replaceTask = async (req, res, next) => {
+  try {
+    assertValidObjectId(req.params.id);
+
+    const { title, description, subject, status, priority, dueDate } = req.body;
+
+    const replacement = {
+      title: typeof title === "string" ? title.trim() : title,
+      description: typeof description === "string" ? description.trim() : "",
+      subject:
+        typeof subject === "string" && subject.trim()
+          ? subject.trim()
+          : "General",
+      status: status || "pending",
+      priority: priority || "medium",
+      dueDate: dueDate !== undefined ? dueDate : null,
+    };
+
+    const task = await Task.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id },
+      replacement,
+      { new: true, runValidators: true }
+    );
+
+    if (!task) {
+      return next(new AppError("Task not found", 404));
+    }
+
+    res.status(200).json({
+      success: true,
+      data: task,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.updateTask = async (req, res, next) => {
+  try {
+    assertValidObjectId(req.params.id);
+
+    const allowedFields = [
+      "title",
+      "description",
+      "subject",
+      "status",
+      "priority",
+      "dueDate",
+    ];
+    const updates = {};
+
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        updates[field] =
+          typeof req.body[field] === "string"
+            ? req.body[field].trim()
+            : req.body[field];
+      }
+    }
+
+    const task = await Task.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id },
+      updates,
+      { new: true, runValidators: true }
+    );
+
+    if (!task) {
+      return next(new AppError("Task not found", 404));
+    }
+
+    res.status(200).json({
+      success: true,
+      data: task,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.deleteTask = async (req, res, next) => {
+  try {
+    assertValidObjectId(req.params.id);
+
+    const task = await Task.findOneAndDelete({
+      _id: req.params.id,
+      user: req.user.id,
+    });
+
+    if (!task) {
+      return next(new AppError("Task not found", 404));
+    }
+
+    res.status(204).send();
+  } catch (error) {
+    next(error);
+  }
 };
