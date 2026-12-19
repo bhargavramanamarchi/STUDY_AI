@@ -15,10 +15,8 @@ const taskSchema = new mongoose.Schema(
       default: "",
     },
     subject: {
-      type: String,
-      required: [true, "Subject is required"],
-      trim: true,
-      default: "General",
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Subject",
     },
     status: {
       type: String,
@@ -44,5 +42,6 @@ const taskSchema = new mongoose.Schema(
 
 taskSchema.index({ user: 1, status: 1 });
 taskSchema.index({ user: 1, createdAt: -1 });
+taskSchema.index({ title: "text", description: "text" });
 
 module.exports = mongoose.model("Task", taskSchema);

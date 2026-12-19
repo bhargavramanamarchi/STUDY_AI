@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Task = require("../models/Task");
+const Subject = require("../models/Subject");
 const { AppError } = require("../middleware/errorHandler");
 
 const SORT_MAP = {
@@ -10,31 +11,96 @@ const SORT_MAP = {
   priority: { priority: 1 },
 };
 
-const assertValidObjectId = (id) => {
+const SUBJECT_POPULATE_FIELDS = "name color description";
+
+const assertValidObjectId = (id, label = "task ID") => {
   if (!mongoose.Types.ObjectId.isValid(id)) {
-    throw new AppError("Invalid task ID", 400);
+    throw new AppError(`Invalid ${label}`, 400);
   }
+};
+
+const resolveOwnedSubject = async (subjectId, userId) => {
+  if (subjectId === undefined || subjectId === null || subjectId === "") {
+    return null;
+  }
+
+  assertValidObjectId(subjectId, "subject ID");
+
+  const subjectDoc = await Subject.findOne({ _id: subjectId, user: userId });
+  if (!subjectDoc) {
+    throw new AppError("Subject not found or does not belong to user", 400);
+  }
+
+  return subjectDoc._id;
 };
 
 exports.getAllTasks = async (req, res, next) => {
   try {
-    const { status, priority, sort } = req.query;
+    const { status, priority, sort, subject, startDate, endDate, dateField } =
+      req.query;
+    const searchTerm = String(req.query.search || req.query.q || "").trim();
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.max(1, Number.parseInt(req.query.limit, 10) || 10);
     const skip = (page - 1) * limit;
 
     const filter = { user: req.user.id };
+
     if (status) {
       filter.status = status;
     }
+
     if (priority) {
       filter.priority = String(priority).toLowerCase();
     }
 
-    const sortOption = SORT_MAP[sort] || { createdAt: -1 };
+    if (subject) {
+      assertValidObjectId(subject, "subject ID");
+      filter.subject = subject;
+    }
+
+    if (searchTerm) {
+      filter.$text = { $search: searchTerm };
+    }
+
+    if (startDate || endDate) {
+      const targetDateField = dateField === "dueDate" ? "dueDate" : "createdAt";
+      const dateRange = {};
+
+      if (startDate) {
+        const parsedStart = new Date(startDate);
+        if (Number.isNaN(parsedStart.getTime())) {
+          throw new AppError("Invalid startDate", 400);
+        }
+        dateRange.$gte = parsedStart;
+      }
+
+      if (endDate) {
+        const parsedEnd = new Date(endDate);
+        if (Number.isNaN(parsedEnd.getTime())) {
+          throw new AppError("Invalid endDate", 400);
+        }
+        dateRange.$lte = parsedEnd;
+      }
+
+      filter[targetDateField] = dateRange;
+    }
+
+    const useTextScoreSort = Boolean(searchTerm && !sort);
+    const sortOption = useTextScoreSort
+      ? { score: { $meta: "textScore" } }
+      : SORT_MAP[sort] || { createdAt: -1 };
+
+    let query = Task.find(filter);
+    if (useTextScoreSort) {
+      query = query.select({ score: { $meta: "textScore" } });
+    }
 
     const [data, total] = await Promise.all([
-      Task.find(filter).sort(sortOption).skip(skip).limit(limit),
+      query
+        .populate("subject", SUBJECT_POPULATE_FIELDS)
+        .sort(sortOption)
+        .skip(skip)
+        .limit(limit),
       Task.countDocuments(filter),
     ]);
 
@@ -59,7 +125,7 @@ exports.getTaskById = async (req, res, next) => {
     const task = await Task.findOne({
       _id: req.params.id,
       user: req.user.id,
-    });
+    }).populate("subject", SUBJECT_POPULATE_FIELDS);
 
     if (!task) {
       return next(new AppError("Task not found", 404));
@@ -77,19 +143,19 @@ exports.getTaskById = async (req, res, next) => {
 exports.createTask = async (req, res, next) => {
   try {
     const { title, description, subject, status, priority, dueDate } = req.body;
+    const validSubjectId = await resolveOwnedSubject(subject, req.user.id);
 
     const task = await Task.create({
       title: typeof title === "string" ? title.trim() : title,
       description: typeof description === "string" ? description.trim() : "",
-      subject:
-        typeof subject === "string" && subject.trim()
-          ? subject.trim()
-          : "General",
+      ...(validSubjectId && { subject: validSubjectId }),
       status: status || "pending",
       priority: priority || "medium",
       ...(dueDate !== undefined && { dueDate }),
       user: req.user.id,
     });
+
+    await task.populate("subject", SUBJECT_POPULATE_FIELDS);
 
     res.status(201).json({
       success: true,
@@ -105,14 +171,12 @@ exports.replaceTask = async (req, res, next) => {
     assertValidObjectId(req.params.id);
 
     const { title, description, subject, status, priority, dueDate } = req.body;
+    const validSubjectId = await resolveOwnedSubject(subject, req.user.id);
 
     const replacement = {
       title: typeof title === "string" ? title.trim() : title,
       description: typeof description === "string" ? description.trim() : "",
-      subject:
-        typeof subject === "string" && subject.trim()
-          ? subject.trim()
-          : "General",
+      subject: validSubjectId,
       status: status || "pending",
       priority: priority || "medium",
       dueDate: dueDate !== undefined ? dueDate : null,
@@ -122,7 +186,7 @@ exports.replaceTask = async (req, res, next) => {
       { _id: req.params.id, user: req.user.id },
       replacement,
       { new: true, runValidators: true }
-    );
+    ).populate("subject", SUBJECT_POPULATE_FIELDS);
 
     if (!task) {
       return next(new AppError("Task not found", 404));
@@ -144,7 +208,6 @@ exports.updateTask = async (req, res, next) => {
     const allowedFields = [
       "title",
       "description",
-      "subject",
       "status",
       "priority",
       "dueDate",
@@ -160,11 +223,15 @@ exports.updateTask = async (req, res, next) => {
       }
     }
 
+    if (req.body.subject !== undefined) {
+      updates.subject = await resolveOwnedSubject(req.body.subject, req.user.id);
+    }
+
     const task = await Task.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id },
       updates,
       { new: true, runValidators: true }
-    );
+    ).populate("subject", SUBJECT_POPULATE_FIELDS);
 
     if (!task) {
       return next(new AppError("Task not found", 404));

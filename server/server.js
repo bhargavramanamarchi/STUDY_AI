@@ -7,6 +7,8 @@ const requestLogger = require("./middleware/logger");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 const taskRoutes = require("./routes/taskRoutes");
 const authRoutes = require("./routes/authRoutes");
+const subjectRoutes = require("./routes/subjectRoutes");
+const statsRoutes = require("./routes/statsRoutes");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -34,6 +36,8 @@ app.get("/api/health", (req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/tasks", taskRoutes);
+app.use("/api/subjects", subjectRoutes);
+app.use("/api/stats", statsRoutes);
 
 // 404 and centralized error handling (must be registered last)
 app.use(notFound);
