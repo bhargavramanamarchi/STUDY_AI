@@ -26,15 +26,23 @@ export async function apiRequest(endpoint, options = {}) {
   const response = await fetch(url, config);
 
   if (response.status === 401) {
-    if (typeof localStorage !== "undefined") {
-      localStorage.removeItem("token");
+    const isAuthCredentialEndpoint =
+      endpoint.startsWith("/auth/login") ||
+      endpoint.startsWith("/auth/register");
+
+    if (!isAuthCredentialEndpoint) {
+      if (typeof localStorage !== "undefined") {
+        localStorage.removeItem("token");
+        localStorage.removeItem("studyai_user_v1");
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("studyai:unauthorized"));
+        if (window.location.pathname !== "/login") {
+          window.location.assign("/login");
+        }
+      }
     }
-    if (
-      typeof window !== "undefined" &&
-      window.location.pathname !== "/login"
-    ) {
-      window.location.assign("/login");
-    }
+
     const error = await response.json().catch(() => ({}));
     throw new Error(error.message || "Session expired. Please sign in again.");
   }

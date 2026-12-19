@@ -1,4 +1,10 @@
-import { createContext, useCallback, useContext, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import { authService } from "../services/authService";
 
 const AuthContext = createContext(null);
@@ -31,6 +37,60 @@ function readInitialToken() {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readInitialUser);
   const [token, setToken] = useState(readInitialToken);
+  const [loading, setLoading] = useState(() => Boolean(readInitialToken()));
+
+  // Verify existing token with /api/auth/me on initial mount
+  useEffect(() => {
+    let active = true;
+
+    const verifySession = async () => {
+      const currentToken = readInitialToken();
+      if (!currentToken) {
+        if (active) {
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const verifiedUser = await authService.getCurrentUser();
+        if (!active) {
+          return;
+        }
+
+        if (verifiedUser) {
+          setUser(verifiedUser);
+        } else {
+          authService.logout();
+          setUser(null);
+          setToken(null);
+        }
+      } catch {
+        if (active) {
+          authService.logout();
+          setUser(null);
+          setToken(null);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    verifySession();
+
+    const handleUnauthorized = () => {
+      setUser(null);
+      setToken(null);
+    };
+
+    window.addEventListener("studyai:unauthorized", handleUnauthorized);
+    return () => {
+      active = false;
+      window.removeEventListener("studyai:unauthorized", handleUnauthorized);
+    };
+  }, []);
 
   const login = useCallback(async (email, password) => {
     try {
@@ -69,6 +129,7 @@ export function AuthProvider({ children }) {
   const value = {
     user,
     token,
+    loading,
     isAuthenticated: Boolean(token),
     login,
     register,

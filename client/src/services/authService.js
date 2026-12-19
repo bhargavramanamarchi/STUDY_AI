@@ -35,8 +35,12 @@ function persistSession(user, token) {
   }
 
   try {
-    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
-    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    if (user) {
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+    }
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    }
   } catch {
     // Ignore storage errors cleanly
   }
@@ -56,8 +60,8 @@ export const authService = {
         method: "POST",
         body: { email: trimmedEmail, password: trimmedPassword },
       });
-      const user = response?.user ?? response?.data?.user;
-      const token = response?.token ?? response?.data?.token;
+      const user = response?.data?.user ?? response?.user;
+      const token = response?.data?.token ?? response?.token;
       if (user && token) {
         persistSession(user, token);
       }
@@ -97,8 +101,8 @@ export const authService = {
           password: trimmedPassword,
         },
       });
-      const user = response?.user ?? response?.data?.user;
-      const token = response?.token ?? response?.data?.token;
+      const user = response?.data?.user ?? response?.user;
+      const token = response?.data?.token ?? response?.token;
       if (user && token) {
         persistSession(user, token);
       }
@@ -132,7 +136,11 @@ export const authService = {
 
     try {
       const response = await apiRequest("/auth/me");
-      return response?.user ?? response?.data ?? response;
+      const user = response?.data ?? response?.user ?? response;
+      if (user) {
+        persistSession(user, null);
+      }
+      return user;
     } catch (error) {
       if (!isNetworkError(error)) {
         throw error;

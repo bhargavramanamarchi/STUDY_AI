@@ -6,19 +6,29 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useAuth } from "./AuthContext";
 import { useFetch } from "../hooks/useFetch";
 import { taskService } from "../services/taskService";
 
 const TaskContext = createContext(null);
 
 export function TaskProvider({ children }) {
+  const { isAuthenticated } = useAuth();
+
+  const fetchTasksForSession = useCallback(async () => {
+    if (!isAuthenticated) {
+      return [];
+    }
+    return taskService.getAll();
+  }, [isAuthenticated]);
+
   const {
     data,
     setData: setTasks,
     loading,
     error,
     refetch,
-  } = useFetch(() => taskService.getAll(), []);
+  } = useFetch(fetchTasksForSession, [fetchTasksForSession]);
 
   const [filter, setFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -116,7 +126,9 @@ export function TaskProvider({ children }) {
 
       return (
         task.title.toLowerCase().includes(normalizedQuery) ||
-        task.subject.toLowerCase().includes(normalizedQuery)
+        String(task.subject || "")
+          .toLowerCase()
+          .includes(normalizedQuery)
       );
     });
   }, [tasks, filter, searchQuery]);
