@@ -1,6 +1,7 @@
 import { apiRequest } from "./api.js";
 
 const MOCK_STORAGE_KEY = "studyai_tasks_v1";
+const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 
 const STARTER_TASKS = [
   {
@@ -38,6 +39,62 @@ function isNetworkError(error) {
       error?.message || ""
     )
   );
+}
+
+function normalizeTask(task) {
+  if (!task || typeof task !== "object") {
+    return task;
+  }
+
+  const subjectObj =
+    typeof task.subject === "object" && task.subject !== null
+      ? task.subject
+      : null;
+
+  return {
+    ...task,
+    id: task._id ?? task.id,
+    subject: subjectObj ? subjectObj.name : task.subject || "General",
+    subjectData: subjectObj,
+  };
+}
+
+async function resolveSubjectIdForApi(subjectInput) {
+  if (subjectInput === undefined) {
+    return undefined;
+  }
+  if (subjectInput === null || subjectInput === "") {
+    return null;
+  }
+  if (typeof subjectInput === "object" && subjectInput._id) {
+    return subjectInput._id;
+  }
+
+  const trimmed = String(subjectInput).trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (OBJECT_ID_REGEX.test(trimmed)) {
+    return trimmed;
+  }
+
+  const subjectsResponse = await apiRequest("/subjects");
+  const existingSubjects = Array.isArray(subjectsResponse?.data)
+    ? subjectsResponse.data
+    : [];
+
+  const matched = existingSubjects.find(
+    (item) => item.name.toLowerCase() === trimmed.toLowerCase()
+  );
+  if (matched) {
+    return matched._id;
+  }
+
+  const createdSubject = await apiRequest("/subjects", {
+    method: "POST",
+    body: { name: trimmed },
+  });
+  return createdSubject?.data?._id ?? createdSubject?._id;
 }
 
 function readMockTasks() {
@@ -85,7 +142,8 @@ export const getTasks = async (params = {}) => {
 
   try {
     const response = await apiRequest(endpoint);
-    return Array.isArray(response) ? response : response?.data ?? [];
+    const rawList = Array.isArray(response) ? response : response?.data ?? [];
+    return rawList.map(normalizeTask);
   } catch (error) {
     if (!isNetworkError(error)) {
       throw error;
@@ -116,7 +174,7 @@ export const getTasks = async (params = {}) => {
 export const getTaskById = async (id) => {
   try {
     const response = await apiRequest(`/tasks/${id}`);
-    return response?.data ?? response;
+    return normalizeTask(response?.data ?? response);
   } catch (error) {
     if (!isNetworkError(error)) {
       throw error;
@@ -136,11 +194,21 @@ export const getTaskById = async (id) => {
 
 export const createTask = async (data) => {
   try {
+    const { id: _localId, subjectData: _subjectData, ...rest } = data || {};
+    const subjectId = await resolveSubjectIdForApi(rest.subject);
+    const payload = {
+      ...rest,
+      ...(subjectId ? { subject: subjectId } : {}),
+    };
+    if (!subjectId) {
+      delete payload.subject;
+    }
+
     const response = await apiRequest("/tasks", {
       method: "POST",
-      body: data,
+      body: payload,
     });
-    return response?.data ?? response;
+    return normalizeTask(response?.data ?? response);
   } catch (error) {
     if (!isNetworkError(error)) {
       throw error;
@@ -163,11 +231,27 @@ export const createTask = async (data) => {
 
 export const updateTask = async (id, data) => {
   try {
+    const {
+      id: _localId,
+      _id,
+      subjectData: _subjectData,
+      user: _user,
+      createdAt: _createdAt,
+      updatedAt: _updatedAt,
+      ...rest
+    } = data || {};
+
+    const payload = { ...rest };
+    if (rest.subject !== undefined) {
+      const subjectId = await resolveSubjectIdForApi(rest.subject);
+      payload.subject = subjectId;
+    }
+
     const response = await apiRequest(`/tasks/${id}`, {
       method: "PATCH",
-      body: data,
+      body: payload,
     });
-    return response?.data ?? response;
+    return normalizeTask(response?.data ?? response);
   } catch (error) {
     if (!isNetworkError(error)) {
       throw error;
