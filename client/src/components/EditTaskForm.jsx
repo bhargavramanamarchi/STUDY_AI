@@ -5,9 +5,27 @@ import {
   validateTaskFields,
 } from "../utils/taskValidation";
 
-export default function EditTaskForm({ task, onSave, onCancel }) {
-  const [title, setTitle] = useState(task.title);
-  const [subject, setSubject] = useState(task.subject);
+function toDateInputValue(rawDate) {
+  if (!rawDate) {
+    return "";
+  }
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return "";
+  }
+  return parsed.toISOString().slice(0, 10);
+}
+
+export default function EditTaskForm({
+  task,
+  onSave,
+  onCancel,
+  submitLabel = "Save Changes",
+}) {
+  const [title, setTitle] = useState(task.title || "");
+  const [subject, setSubject] = useState(task.subject || "");
+  const [description, setDescription] = useState(task.description || "");
+  const [dueDate, setDueDate] = useState(() => toDateInputValue(task.dueDate));
   const [priority, setPriority] = useState(task.priority || "medium");
   const [status, setStatus] = useState(task.status || "pending");
   const [errors, setErrors] = useState({ title: "", subject: "" });
@@ -46,11 +64,14 @@ export default function EditTaskForm({ task, onSave, onCancel }) {
         ...task,
         title: title.trim(),
         subject: subject.trim(),
+        description: description.trim(),
+        dueDate: dueDate || null,
         priority,
         status,
       });
     } catch (error) {
       setSubmitError(error?.message || "Failed to update task.");
+    } finally {
       setIsSaving(false);
     }
   };
@@ -81,7 +102,6 @@ export default function EditTaskForm({ task, onSave, onCancel }) {
           onChange={(e) => handleTitleChange(e.target.value)}
           aria-invalid={Boolean(errors.title)}
           disabled={isSaving}
-          autoFocus
         />
         {errors.title && <p className="field-error">{errors.title}</p>}
       </div>
@@ -112,7 +132,20 @@ export default function EditTaskForm({ task, onSave, onCancel }) {
         {errors.subject && <p className="field-error">{errors.subject}</p>}
       </div>
 
-      <div className="form-row-two">
+      <div className="form-field">
+        <label htmlFor="edit-task-description">Description</label>
+        <textarea
+          id="edit-task-description"
+          rows={3}
+          maxLength={1000}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Add study notes or checklist details..."
+          disabled={isSaving}
+        />
+      </div>
+
+      <div className="form-row-three">
         <div className="form-field">
           <label htmlFor="edit-task-priority">Priority</label>
           <select
@@ -140,19 +173,32 @@ export default function EditTaskForm({ task, onSave, onCancel }) {
             <option value="completed">Completed</option>
           </select>
         </div>
+
+        <div className="form-field">
+          <label htmlFor="edit-task-due-date">Due Date</label>
+          <input
+            id="edit-task-due-date"
+            type="date"
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            disabled={isSaving}
+          />
+        </div>
       </div>
 
       <div className="modal-actions">
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={onCancel}
-          disabled={isSaving}
-        >
-          Cancel
-        </button>
+        {onCancel && (
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={onCancel}
+            disabled={isSaving}
+          >
+            Cancel
+          </button>
+        )}
         <button type="submit" className="btn-primary" disabled={isSaving}>
-          {isSaving ? "Saving..." : "Save Changes"}
+          {isSaving ? "Saving..." : submitLabel}
         </button>
       </div>
     </form>

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useAuth } from "./AuthContext";
 import { useFetch } from "../hooks/useFetch";
+import { statsService } from "../services/statsService";
 import { taskService } from "../services/taskService";
 
 const TaskContext = createContext(null);
@@ -15,25 +16,68 @@ const TaskContext = createContext(null);
 export function TaskProvider({ children }) {
   const { isAuthenticated } = useAuth();
 
-  const fetchTasksForSession = useCallback(async () => {
+  const fetchTasksAndStats = useCallback(async () => {
     if (!isAuthenticated) {
-      return [];
+      return { tasks: [], dashboardStats: null };
     }
-    return taskService.getAll();
+
+    const [tasks, dashboardStats] = await Promise.all([
+      taskService.getAll(),
+      statsService.getDashboard().catch(() => null),
+    ]);
+
+    return { tasks, dashboardStats };
   }, [isAuthenticated]);
 
   const {
     data,
-    setData: setTasks,
+    setData,
     loading,
     error,
     refetch,
-  } = useFetch(fetchTasksForSession, [fetchTasksForSession]);
+  } = useFetch(fetchTasksAndStats, [fetchTasksAndStats]);
 
   const [filter, setFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("newest");
   const [searchQuery, setSearchQuery] = useState("");
+  const [mutationError, setMutationError] = useState(null);
 
-  const tasks = useMemo(() => (Array.isArray(data) ? data : []), [data]);
+  const tasks = useMemo(
+    () => (Array.isArray(data?.tasks) ? data.tasks : []),
+    [data]
+  );
+
+  const setTasksList = useCallback(
+    (updater) => {
+      setData((prev) => {
+        const currentTasks = Array.isArray(prev?.tasks) ? prev.tasks : [];
+        const nextTasks =
+          typeof updater === "function" ? updater(currentTasks) : updater;
+        return {
+          ...(prev || {}),
+          tasks: nextTasks,
+        };
+      });
+    },
+    [setData]
+  );
+
+  const refreshServerStats = useCallback(async () => {
+    if (!isAuthenticated) {
+      return;
+    }
+
+    try {
+      const dashboardStats = await statsService.getDashboard();
+      setData((prev) => ({
+        ...(prev || { tasks: [] }),
+        dashboardStats,
+      }));
+    } catch {
+      // Keep client-derived stats if stats endpoint refresh fails
+    }
+  }, [isAuthenticated, setData]);
 
   const stats = useMemo(
     () =>
@@ -54,40 +98,90 @@ export function TaskProvider({ children }) {
     [tasks]
   );
 
+  const dashboardStats = data?.dashboardStats ?? null;
+
   useEffect(() => {
     document.title = `StudyAI — ${stats.pending} tasks pending`;
   }, [stats.pending]);
 
+  const clearMutationError = useCallback(() => {
+    setMutationError(null);
+  }, []);
+
   const handleAddTask = useCallback(
     async (newTask) => {
-      const created = await taskService.create(newTask);
-      setTasks((prev) => [created, ...(Array.isArray(prev) ? prev : [])]);
-      return created;
+      setMutationError(null);
+      const previousTasks = tasks;
+      const tempId = newTask.id || `temp-${Date.now()}`;
+      const optimisticTask = { ...newTask, id: tempId };
+
+      setTasksList((prev) => [optimisticTask, ...prev]);
+
+      try {
+        const created = await taskService.create(newTask);
+        setTasksList((prev) =>
+          prev.map((task) => (task.id === tempId ? created : task))
+        );
+        refreshServerStats();
+        return created;
+      } catch (err) {
+        setTasksList(previousTasks);
+        const message = err?.message || "Failed to add task. Changes reverted.";
+        setMutationError(message);
+        throw err;
+      }
     },
-    [setTasks]
+    [tasks, setTasksList, refreshServerStats]
   );
 
   const handleUpdateTask = useCallback(
     async (updatedTask) => {
-      const saved = await taskService.update(updatedTask.id, updatedTask);
-      setTasks((prev) =>
-        (Array.isArray(prev) ? prev : []).map((task) =>
-          task.id === saved.id ? saved : task
+      setMutationError(null);
+      const previousTasks = tasks;
+
+      setTasksList((prev) =>
+        prev.map((task) =>
+          task.id === updatedTask.id ? { ...task, ...updatedTask } : task
         )
       );
-      return saved;
+
+      try {
+        const saved = await taskService.update(updatedTask.id, updatedTask);
+        setTasksList((prev) =>
+          prev.map((task) => (task.id === saved.id ? saved : task))
+        );
+        refreshServerStats();
+        return saved;
+      } catch (err) {
+        setTasksList(previousTasks);
+        const message =
+          err?.message || "Failed to update task. Changes reverted.";
+        setMutationError(message);
+        throw err;
+      }
     },
-    [setTasks]
+    [tasks, setTasksList, refreshServerStats]
   );
 
   const handleDeleteTask = useCallback(
     async (taskId) => {
-      await taskService.delete(taskId);
-      setTasks((prev) =>
-        (Array.isArray(prev) ? prev : []).filter((task) => task.id !== taskId)
-      );
+      setMutationError(null);
+      const previousTasks = tasks;
+
+      setTasksList((prev) => prev.filter((task) => task.id !== taskId));
+
+      try {
+        await taskService.delete(taskId);
+        refreshServerStats();
+      } catch (err) {
+        setTasksList(previousTasks);
+        const message =
+          err?.message || "Failed to delete task. Changes reverted.";
+        setMutationError(message);
+        throw err;
+      }
     },
-    [setTasks]
+    [tasks, setTasksList, refreshServerStats]
   );
 
   const handleToggleStatus = useCallback(
@@ -97,26 +191,47 @@ export function TaskProvider({ children }) {
         return null;
       }
 
+      setMutationError(null);
+      const previousTasks = tasks;
       const nextStatus = target.status === "completed" ? "pending" : "completed";
-      const saved = await taskService.update(taskId, { status: nextStatus });
 
-      setTasks((prev) =>
-        (Array.isArray(prev) ? prev : []).map((task) =>
-          task.id === taskId ? saved : task
+      setTasksList((prev) =>
+        prev.map((task) =>
+          task.id === taskId ? { ...task, status: nextStatus } : task
         )
       );
 
-      return saved;
+      try {
+        const saved = await taskService.update(taskId, { status: nextStatus });
+        setTasksList((prev) =>
+          prev.map((task) => (task.id === taskId ? saved : task))
+        );
+        refreshServerStats();
+        return saved;
+      } catch (err) {
+        setTasksList(previousTasks);
+        setMutationError(
+          err?.message || "Failed to update task status. Changes reverted."
+        );
+        return null;
+      }
     },
-    [tasks, setTasks]
+    [tasks, setTasksList, refreshServerStats]
   );
 
   const filteredTasks = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
+    const priorityRank = { high: 1, medium: 2, low: 3 };
 
-    return tasks.filter((task) => {
-      const matchesFilter = filter === "all" || task.status === filter;
-      if (!matchesFilter) {
+    const matching = tasks.filter((task) => {
+      const matchesStatus = filter === "all" || task.status === filter;
+      if (!matchesStatus) {
+        return false;
+      }
+
+      const matchesPriority =
+        priorityFilter === "all" || task.priority === priorityFilter;
+      if (!matchesPriority) {
         return false;
       }
 
@@ -131,18 +246,42 @@ export function TaskProvider({ children }) {
           .includes(normalizedQuery)
       );
     });
-  }, [tasks, filter, searchQuery]);
+
+    if (sortBy === "priority") {
+      return [...matching].sort(
+        (a, b) =>
+          (priorityRank[a.priority] ?? 99) - (priorityRank[b.priority] ?? 99)
+      );
+    }
+
+    if (sortBy === "oldest") {
+      return [...matching].sort(
+        (a, b) =>
+          new Date(a.createdAt || 0).getTime() -
+          new Date(b.createdAt || 0).getTime()
+      );
+    }
+
+    return matching;
+  }, [tasks, filter, priorityFilter, sortBy, searchQuery]);
 
   const value = useMemo(
     () => ({
       tasks,
       filteredTasks,
       stats,
+      dashboardStats,
       loading,
       error,
+      mutationError,
+      clearMutationError,
       refetch,
       filter,
       setFilter,
+      priorityFilter,
+      setPriorityFilter,
+      sortBy,
+      setSortBy,
       searchQuery,
       setSearchQuery,
       addTask: handleAddTask,
@@ -154,10 +293,15 @@ export function TaskProvider({ children }) {
       tasks,
       filteredTasks,
       stats,
+      dashboardStats,
       loading,
       error,
+      mutationError,
+      clearMutationError,
       refetch,
       filter,
+      priorityFilter,
+      sortBy,
       searchQuery,
       handleAddTask,
       handleUpdateTask,

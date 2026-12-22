@@ -5,10 +5,9 @@ import AddTaskForm from "../components/AddTaskForm";
 import EditTaskForm from "../components/EditTaskForm";
 import EmptyState from "../components/EmptyState";
 import ErrorMessage from "../components/ErrorMessage";
-import FilterTabs from "../components/FilterTabs";
+import FilterBar from "../components/FilterBar";
 import LoadingSpinner from "../components/LoadingSpinner";
 import Modal from "../components/Modal";
-import SearchBar from "../components/SearchBar";
 import StatsBar from "../components/StatsBar";
 import TaskList from "../components/TaskList";
 
@@ -19,10 +18,14 @@ export default function Dashboard() {
     stats,
     loading,
     error,
+    mutationError,
+    clearMutationError,
     refetch,
     addTask,
     updateTask,
     setFilter,
+    setPriorityFilter,
+    setSortBy,
     setSearchQuery,
   } = useTasks();
   const [editingTask, setEditingTask] = useState(null);
@@ -40,8 +43,10 @@ export default function Dashboard() {
 
   const handleResetFilters = useCallback(() => {
     setFilter("all");
+    setPriorityFilter("all");
+    setSortBy("newest");
     setSearchQuery("");
-  }, [setFilter, setSearchQuery]);
+  }, [setFilter, setPriorityFilter, setSortBy, setSearchQuery]);
 
   const renderWorkspaceContent = () => {
     if (loading) {
@@ -118,10 +123,21 @@ export default function Dashboard() {
         </aside>
 
         <main className="main-workspace">
-          <div className="toolbar">
-            <SearchBar />
-            <FilterTabs />
-          </div>
+          {mutationError && (
+            <div className="alert-error alert-dismissible" role="alert">
+              <span>{mutationError}</span>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={clearMutationError}
+                aria-label="Dismiss error"
+              >
+                ×
+              </button>
+            </div>
+          )}
+
+          <FilterBar />
 
           {renderWorkspaceContent()}
         </main>
