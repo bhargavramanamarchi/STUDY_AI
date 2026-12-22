@@ -6,7 +6,6 @@ import { taskService } from "../services/taskService";
 import EditTaskForm from "../components/EditTaskForm";
 import ErrorMessage from "../components/ErrorMessage";
 import LoadingSpinner from "../components/LoadingSpinner";
-import Modal from "../components/Modal";
 
 const STATUS_OPTIONS = [
   { id: "pending", label: "Pending" },
@@ -26,8 +25,9 @@ export default function TaskDetail() {
     refetch,
   } = useFetch(() => taskService.getById(id), [id]);
 
-  const [isEditOpen, setIsEditOpen] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const handleStatusChange = async (nextStatus) => {
@@ -36,6 +36,7 @@ export default function TaskDetail() {
     }
 
     setActionError("");
+    setSaveSuccess(false);
     try {
       const updated = await updateTask({ ...task, status: nextStatus });
       setTask(updated);
@@ -57,13 +58,16 @@ export default function TaskDetail() {
     } catch (err) {
       setActionError(err?.message || "Failed to delete task.");
       setIsDeleting(false);
+      setIsConfirmingDelete(false);
     }
   };
 
   const handleSaveEdit = async (updatedTask) => {
+    setActionError("");
+    setSaveSuccess(false);
     const saved = await updateTask(updatedTask);
     setTask(saved);
-    setIsEditOpen(false);
+    setSaveSuccess(true);
   };
 
   return (
@@ -100,6 +104,12 @@ export default function TaskDetail() {
             </div>
           )}
 
+          {saveSuccess && (
+            <div className="alert-success" role="status">
+              Task changes saved.
+            </div>
+          )}
+
           <section className="panel-card detail-card">
             <div className="detail-header">
               <div>
@@ -117,7 +127,16 @@ export default function TaskDetail() {
               <span className={`status-pill status-${task.status}`}>
                 {task.status}
               </span>
+              {task.dueDate && (
+                <span className="detail-due-tag">
+                  Due: {new Date(task.dueDate).toISOString().slice(0, 10)}
+                </span>
+              )}
             </div>
+
+            {task.description && (
+              <p className="detail-description">{task.description}</p>
+            )}
 
             <div className="detail-section">
               <h2 className="detail-section-label">Quick Status Update</h2>
@@ -137,38 +156,51 @@ export default function TaskDetail() {
               </div>
             </div>
 
+            <div className="detail-section detail-edit-section">
+              <h2 className="detail-section-label">Edit Task Details</h2>
+              <EditTaskForm
+                key={`${task.id}-${task.updatedAt || task.status}-${task.title}`}
+                task={task}
+                onSave={handleSaveEdit}
+                submitLabel="Update Task"
+              />
+            </div>
+
             <div className="detail-footer-actions">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setIsEditOpen(true)}
-                disabled={isDeleting}
-              >
-                Edit Task
-              </button>
-              <button
-                type="button"
-                className="btn-danger"
-                onClick={handleDelete}
-                disabled={isDeleting}
-              >
-                {isDeleting ? "Deleting..." : "Delete Task"}
-              </button>
+              {isConfirmingDelete ? (
+                <div className="delete-confirm-banner">
+                  <span>Delete this task permanently?</span>
+                  <div className="delete-confirm-group">
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setIsConfirmingDelete(false)}
+                      disabled={isDeleting}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-danger"
+                      onClick={handleDelete}
+                      disabled={isDeleting}
+                    >
+                      {isDeleting ? "Deleting..." : "Confirm Delete"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-danger"
+                  onClick={() => setIsConfirmingDelete(true)}
+                  disabled={isDeleting}
+                >
+                  Delete Task
+                </button>
+              )}
             </div>
           </section>
-
-          <Modal
-            isOpen={isEditOpen}
-            onClose={() => setIsEditOpen(false)}
-            title="Edit Task"
-          >
-            <EditTaskForm
-              key={task.id}
-              task={task}
-              onSave={handleSaveEdit}
-              onCancel={() => setIsEditOpen(false)}
-            />
-          </Modal>
         </>
       )}
     </main>

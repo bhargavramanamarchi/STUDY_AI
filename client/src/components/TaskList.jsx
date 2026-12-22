@@ -8,7 +8,7 @@ export default function TaskList({
   emptyActionLabel,
   onEmptyAction,
 }) {
-  const { filteredTasks, toggleTaskStatus, deleteTask } = useTasks();
+  const { filteredTasks, toggleTaskStatus, updateTask, deleteTask } = useTasks();
 
   if (filteredTasks.length === 0) {
     return (
@@ -28,6 +28,7 @@ export default function TaskList({
           task={task}
           onEdit={onEdit}
           onToggleStatus={toggleTaskStatus}
+          onUpdateTask={updateTask}
           onDelete={deleteTask}
         />
       ))}

@@ -1,4 +1,5 @@
-require("dotenv").config();
+const path = require("path");
+require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 const express = require("express");
 const cors = require("cors");
@@ -12,6 +13,7 @@ const statsRoutes = require("./routes/statsRoutes");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const isProduction = process.env.NODE_ENV === "production";
 
 const corsOrigin = process.env.CLIENT_URL || "http://localhost:5173";
 
@@ -28,12 +30,14 @@ app.use(
 );
 app.use(requestLogger);
 
-app.get("/", (req, res) => {
-  res.status(200).json({
-    message: "Welcome to StudyAI API",
-    version: "1.0.0",
+if (!isProduction) {
+  app.get("/", (req, res) => {
+    res.status(200).json({
+      message: "Welcome to StudyAI API",
+      version: "1.0.0",
+    });
   });
-});
+}
 
 app.get("/api/health", (req, res) => {
   res.status(200).json({
@@ -47,6 +51,19 @@ app.use("/api/auth", authRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/subjects", subjectRoutes);
 app.use("/api/stats", statsRoutes);
+
+// Serve built React frontend in production for all non-API routes
+if (isProduction) {
+  const clientDistPath = path.resolve(__dirname, "..", "client", "dist");
+  app.use(express.static(clientDistPath));
+
+  app.get("/{*splat}", (req, res, next) => {
+    if (req.path.startsWith("/api")) {
+      return next();
+    }
+    return res.sendFile(path.join(clientDistPath, "index.html"));
+  });
+}
 
 // 404 and centralized error handling (must be registered last)
 app.use(notFound);
